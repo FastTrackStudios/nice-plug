@@ -332,13 +332,24 @@ impl SoftbufferHandlerState {
 
 impl SoftbufferHandlerState {
     fn on_frame(&mut self, window: &WindowContext) {
-        // Initialize after receiving the first resize event
+        // Initialization needs the window's real size and scale. This used to
+        // wait for the first `resized()` callback, which baseview sends only
+        // when the size or scale CHANGES from what the window was created
+        // with: a plug-in window opened at its own size never gets one, so
+        // nothing was initialized and the editor stayed black (seen under
+        // niri + xwayland-satellite). Ask the window instead, as
+        // `window.rs` does.
         if self.wgpu_state.is_none() {
-            if self.received_resize {
-                self.initialize();
-            } else {
-                return;
+            if !self.received_resize {
+                let size = window.size();
+                self.width = size.physical.width;
+                self.height = size.physical.height;
+                self.scale_factor = size.scale_factor as f32;
+                self.dioxus_state
+                    .set_size(size.logical.width as u32, size.logical.height as u32);
+                self.received_resize = true;
             }
+            self.initialize();
         }
 
         // Check for pending resize request from the UI (UI provides LOGICAL size).
