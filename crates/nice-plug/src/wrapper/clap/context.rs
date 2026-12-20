@@ -47,7 +47,8 @@ pub(crate) struct PendingActivateContextRequests {
 /// unnecessary atomic operations to lock the uncontested `RwLock`s.
 pub(crate) struct WrapperProcessContext<'a, P: ClapPlugin> {
     pub(super) wrapper: &'a Wrapper<P>,
-    pub(super) input_events_guard: AtomicRefMut<'a, VecDeque<PluginNoteEvent<P>>>,
+    /// Each event with whether the host marked it live (`CLAP_EVENT_IS_LIVE`).
+    pub(super) input_events_guard: AtomicRefMut<'a, VecDeque<(PluginNoteEvent<P>, bool)>>,
     //pub(super) output_events_guard: AtomicRefMut<'a, VecDeque<PluginNoteEvent<P>>>,
     pub(super) transport: Transport,
     // used to clamp out of bounds events to the buffer's length.
@@ -125,6 +126,10 @@ impl<P: ClapPlugin> ProcessContext<P> for WrapperProcessContext<'_, P> {
     }
 
     fn next_event(&mut self) -> Option<PluginNoteEvent<P>> {
+        self.input_events_guard.pop_front().map(|(event, _)| event)
+    }
+
+    fn next_event_with_live(&mut self) -> Option<(PluginNoteEvent<P>, bool)> {
         self.input_events_guard.pop_front()
     }
 
