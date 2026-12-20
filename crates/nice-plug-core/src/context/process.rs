@@ -78,6 +78,14 @@ pub trait ProcessContext<P: Plugin> {
     /// ```
     fn next_event(&mut self) -> Option<PluginNoteEvent<P>>;
 
+    /// [`next_event()`][Self::next_event()], with whether the host marked the event live: CLAP's
+    /// `CLAP_EVENT_IS_LIVE`, an event played now (a keyboard, a monitored input) rather than read
+    /// from the host's timeline. A plug-in that plays the two differently reads it here. Wrappers
+    /// whose format carries no such mark (VST3, standalone) always say `false`.
+    fn next_event_with_live(&mut self) -> Option<(PluginNoteEvent<P>, bool)> {
+        self.next_event().map(|event| (event, false))
+    }
+
     /// Try to send an event to the host's output event buffer. Only available when
     /// [`Plugin::MIDI_OUTPUT`] is set.
     fn try_send_event(

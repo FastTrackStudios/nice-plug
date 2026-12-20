@@ -173,7 +173,9 @@ pub struct Wrapper<P: ClapPlugin> {
     ///
     /// TODO: Maybe load these lazily at some point instead of needing to spool them all to this
     ///       queue first
-    input_events: AtomicRefCell<VecDeque<PluginNoteEvent<P>>>,
+    /// The block's input events, each with whether the host marked it live
+    /// (`CLAP_EVENT_IS_LIVE`).
+    input_events: AtomicRefCell<VecDeque<(PluginNoteEvent<P>, bool)>>,
     /// The last process status returned by the plugin. This is used for tail handling.
     last_process_status: AtomicCell<ProcessStatus>,
     /// Whether the latency has changed since the last call to `activate`. When this is set,
@@ -1231,7 +1233,7 @@ impl<P: ClapPlugin> Wrapper<P> {
     pub unsafe fn handle_input_event(
         &self,
         event: *const clap_event_header,
-        input_events: &mut AtomicRefMut<VecDeque<PluginNoteEvent<P>>>,
+        input_events: &mut AtomicRefMut<VecDeque<(PluginNoteEvent<P>, bool)>>,
         transport_info: Option<&mut *const clap_event_transport>,
         current_sample_idx: usize,
         total_buffer_len: usize,
@@ -1244,7 +1246,9 @@ impl<P: ClapPlugin> Wrapper<P> {
             total_buffer_len as u32,
         );
 
-        let push_event = |input_events: &mut AtomicRefMut<VecDeque<PluginNoteEvent<P>>>,
+        // Every event this one becomes carries the host's live mark.
+        let live = raw_event.flags & CLAP_EVENT_IS_LIVE != 0;
+        let push_event = |input_events: &mut AtomicRefMut<VecDeque<(PluginNoteEvent<P>, bool)>>,
                           event: PluginNoteEvent<P>| {
             permit_alloc(|| {
                 // In the rare case the host sends a very large amount of events at once, there
@@ -1254,7 +1258,7 @@ impl<P: ClapPlugin> Wrapper<P> {
                         "Input event buffer filled up! This will cause an allocation."
                     );
                 }
-                input_events.push_back(event);
+                input_events.push_back((event, live));
             });
         };
 
